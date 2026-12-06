@@ -98,6 +98,12 @@ export const AUDIT_TIERS = {
   },
 } as const
 
+// Chat messages allowed per workspace per calendar month (UTC), by plan.
+export const CHAT_LIMITS = {
+  standard: { messagesPerMonth: 20 },
+  enterprise: { messagesPerMonth: 150 },
+} as const
+
 export type AuditTierId = keyof typeof AUDIT_TIERS
 
 export function auditInstructions(workspaceName: string, tier: AuditTierId) {

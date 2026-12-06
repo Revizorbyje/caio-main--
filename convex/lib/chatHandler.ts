@@ -48,8 +48,15 @@ export async function handleChatRequest(
     return new Response('Invalid JSON body', { status: 400, headers })
   }
 
-  if (!body.workspaceId || !body.conversationId || !Array.isArray(body.messages)) {
-    return new Response('Invalid chat request payload', { status: 400, headers })
+  if (
+    !body.workspaceId ||
+    !body.conversationId ||
+    !Array.isArray(body.messages)
+  ) {
+    return new Response('Invalid chat request payload', {
+      status: 400,
+      headers,
+    })
   }
 
   // Never trust the client's history: drop client-sent system messages, keep
@@ -59,7 +66,10 @@ export async function handleChatRequest(
     .slice(-MAX_HISTORY_MESSAGES)
   const firstUser = recent.findIndex((message) => message.role === 'user')
   if (firstUser === -1) {
-    return new Response('Invalid chat request payload', { status: 400, headers })
+    return new Response('Invalid chat request payload', {
+      status: 400,
+      headers,
+    })
   }
   const history = recent.slice(firstUser)
 
@@ -75,6 +85,14 @@ export async function handleChatRequest(
   })
   if (!context) {
     return new Response('Workspace not found', { status: 404, headers })
+  }
+
+  // Monthly chat allowance for this workspace's plan.
+  const usage = await ctx.runMutation(internal.chatUsage.consume, {
+    workspaceId: body.workspaceId,
+  })
+  if (!usage.allowed) {
+    return new Response('CHAT_LIMIT', { status: 429, headers })
   }
 
   const lastMessage = body.messages.at(-1)
@@ -160,7 +178,10 @@ export async function handleChatRequest(
               })
 
               const titles = new Map(
-                entries.map((entry) => [entry.entryId, entry.title ?? 'Document']),
+                entries.map((entry) => [
+                  entry.entryId,
+                  entry.title ?? 'Document',
+                ]),
               )
               for (const item of results) {
                 citations.push({
@@ -192,7 +213,8 @@ export async function handleChatRequest(
             }),
             execute: async ({ type, fact, confidence }) => {
               // P1: same threshold the post-turn extractor already uses.
-              if (confidence < 0.6) return 'Skipped: confidence too low to record.'
+              if (confidence < 0.6)
+                return 'Skipped: confidence too low to record.'
               await ctx.runMutation(internal.memory.internalRecordFact, {
                 workspaceId: body.workspaceId,
                 type,

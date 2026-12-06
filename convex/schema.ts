@@ -282,4 +282,10 @@ export default defineSchema({
     .index('by_audit', ['auditId'])
     .index('by_audit_version', ['auditId', 'version'])
     .index('by_workspace_status', ['workspaceId', 'status']),
+
+  chatUsage: defineTable({
+    workspaceId: v.id('workspaces'),
+    period: v.string(), // e.g. "2026-12"
+    count: v.number(),
+  }).index('by_workspace_period', ['workspaceId', 'period']),
 })

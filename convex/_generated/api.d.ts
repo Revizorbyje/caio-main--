@@ -13,6 +13,7 @@ import type * as ai from "../ai.js";
 import type * as audits from "../audits.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
+import type * as chatUsage from "../chatUsage.js";
 import type * as conversations from "../conversations.js";
 import type * as documents from "../documents.js";
 import type * as guards from "../guards.js";
@@ -49,6 +50,7 @@ declare const fullApi: ApiFromModules<{
   audits: typeof audits;
   auth: typeof auth;
   billing: typeof billing;
+  chatUsage: typeof chatUsage;
   conversations: typeof conversations;
   documents: typeof documents;
   guards: typeof guards;

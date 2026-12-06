@@ -134,7 +134,10 @@ function EmptyChatState({
             Start a conversation
           </Button>
         ) : (
-          <Loader2 className="mx-auto animate-spin text-muted-foreground" size={18} />
+          <Loader2
+            className="mx-auto animate-spin text-muted-foreground"
+            size={18}
+          />
         )}
       </div>
     </div>
@@ -247,9 +250,11 @@ function ChatSession({
 
           {error ? (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-              {error.message.includes('OPENROUTER')
-                ? 'The AI provider is not configured yet. Set OPENROUTER_API_KEY in the Convex deployment.'
-                : `Something went wrong: ${error.message}`}
+              {error.message.includes('CHAT_LIMIT')
+                ? "You've reached this month's chat limit for your plan."
+                : error.message.includes('OPENROUTER')
+                  ? 'The AI provider is not configured yet. Set OPENROUTER_API_KEY in the Convex deployment.'
+                  : `Something went wrong: ${error.message}`}
             </div>
           ) : null}
 
