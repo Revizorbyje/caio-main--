@@ -39,11 +39,6 @@ export const processDocument = internalAction({
 
       const chunks = defaultChunker(text)
 
-      await ctx.runMutation(internal.documents.internalReplaceChunks, {
-        documentId: args.documentId,
-        chunks,
-      })
-
       // Index into the workspace RAG namespace. Reusing the document uuid as
       // the key means re-processing replaces the previous entry atomically.
       const { entryId } = await rag.add(ctx, {

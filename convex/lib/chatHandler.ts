@@ -1,5 +1,6 @@
 import {
   convertToModelMessages,
+  pruneMessages,
   stepCountIs,
   streamText,
   tool,
@@ -14,6 +15,12 @@ import { rag, workspaceNamespace } from '../rag'
 import { chatModel, modelSupportsTools } from './llm'
 import { advisorSystemPrompt, formatBusinessMemory } from '../prompts'
 import { corsHeaders, isOriginAllowed } from './cors'
+
+// Only the most recent messages are sent to the model. Older context comes
+// from business memory and document search, not from replaying the chat.
+const MAX_HISTORY_MESSAGES = 20
+// Cap per model step. Also keeps OpenRouter's up-front cost reservation small.
+const MAX_REPLY_TOKENS = 2000
 
 export async function handleChatRequest(
   ctx: ActionCtx,
@@ -41,8 +48,15 @@ export async function handleChatRequest(
     return new Response('Invalid JSON body', { status: 400, headers })
   }
 
-  if (!body.workspaceId || !body.conversationId || !Array.isArray(body.messages)) {
-    return new Response('Invalid chat request payload', { status: 400, headers })
+  if (
+    !body.workspaceId ||
+    !body.conversationId ||
+    !Array.isArray(body.messages)
+  ) {
+    return new Response('Invalid chat request payload', {
+      status: 400,
+      headers,
+    })
   }
 
   const access = await ctx.runQuery(internal.guards.workspaceAccess, {
@@ -66,6 +80,8 @@ export async function handleChatRequest(
       .filter((part) => part.type === 'text')
       .map((part) => part.text)
       .join('\n')
+
+    userText = userText.slice(0, 20_000)
     if (userText) {
       await ctx.runMutation(internal.conversations.internalAddMessage, {
         conversationId: body.conversationId,
@@ -107,6 +123,18 @@ export async function handleChatRequest(
 
   const supportsTools = await modelSupportsTools()
 
+  const recent = body.messages
+    .filter((message) => message.role !== 'system')
+    .slice(-MAX_HISTORY_MESSAGES)
+  const firstUser = recent.findIndex((message) => message.role === 'user')
+  const history = firstUser > 0 ? recent.slice(firstUser) : recent
+  if (firstUser === -1) {
+    return new Response('Invalid chat request payload', {
+      status: 400,
+      headers,
+    })
+  }
+
   const result = streamText({
     model: chatModel(),
     system: advisorSystemPrompt({
@@ -115,7 +143,11 @@ export async function handleChatRequest(
       corpusContext,
       hasTools: supportsTools,
     }),
-    messages: await convertToModelMessages(body.messages),
+    messages: pruneMessages({
+      messages: await convertToModelMessages(history),
+      toolCalls: 'before-last-message',
+    }),
+    maxOutputTokens: MAX_REPLY_TOKENS,
     stopWhen: stepCountIs(6),
     tools: supportsTools
       ? {
@@ -134,7 +166,10 @@ export async function handleChatRequest(
               })
 
               const titles = new Map(
-                entries.map((entry) => [entry.entryId, entry.title ?? 'Document']),
+                entries.map((entry) => [
+                  entry.entryId,
+                  entry.title ?? 'Document',
+                ]),
               )
               for (const item of results) {
                 citations.push({

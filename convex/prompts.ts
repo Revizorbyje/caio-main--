@@ -94,7 +94,7 @@ export const AUDIT_TIERS = {
     charsPerSection: 12_000,
     maxOutputTokens: 8_000,
     style:
-      'Be thorough: 5-8 strengths, 5-8 weaknesses, and 6-10 prioritized recommendations (each with expected impact as high/medium/low with a reason, and the first concrete step). Write a detailed 3-5 sentence rationale per section. Each rationale should combine the company\'s own data with relevant market context and benchmarks, labeled as instructed.',
+      'Be thorough: 5-8 strengths, 5-8 weaknesses, and 6-10 prioritized recommendations (each with the expected impact and the first concrete step). Write a detailed 3-5 sentence rationale per section that cites specific numbers and documents.',
   },
 } as const
 

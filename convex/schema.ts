@@ -100,6 +100,7 @@ export default defineSchema({
     .index('by_workspace', ['workspaceId'])
     .index('by_workspace_status', ['workspaceId', 'status']),
 
+  // needed to be deleted later
   documentChunks: defineTable({
     uuid: v.string(),
     workspaceId: v.id('workspaces'),
