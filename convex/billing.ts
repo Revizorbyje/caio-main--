@@ -11,6 +11,7 @@ import {
   getCreditAccount,
 } from './lib/credits'
 import { getPaymentProvider } from './lib/payments'
+import { AUDIT_TIERS } from './prompts'
 
 // The credit balance itself is deliberately not exposed to the UI; the client
 // only learns whether a report can run right now.
@@ -22,9 +23,11 @@ export const status = query({
 
     const account = await getCreditAccount(ctx, args.workspaceId)
     const balance = account?.balance ?? FREE_REPORT_CREDITS
+    const workspace = await ctx.db.get(args.workspaceId)
+    const cost = AUDIT_TIERS[workspace?.plan ?? 'standard'].creditCost
 
     return {
-      canRunReport: balance > 0,
+      canRunReport: balance >= cost,
       pack: {
         credits: REPORT_PACK.credits,
         amountPaise: REPORT_PACK.amountPaise,
@@ -219,11 +222,12 @@ export const consumeReportCredit = internalMutation({
   args: {
     workspaceId: v.id('workspaces'),
     userId: v.id('users'),
+    credits: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await adjustCredits(ctx, {
       workspaceId: args.workspaceId,
-      delta: -1,
+      delta: -(args.credits ?? 1),
       reason: 'report',
       userId: args.userId,
     })
@@ -234,11 +238,12 @@ export const refundReportCredit = internalMutation({
   args: {
     workspaceId: v.id('workspaces'),
     userId: v.id('users'),
+    credits: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await adjustCredits(ctx, {
       workspaceId: args.workspaceId,
-      delta: 1,
+      delta: args.credits ?? 1,
       reason: 'refund',
       userId: args.userId,
     })

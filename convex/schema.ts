@@ -60,6 +60,7 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     ownerUserId: v.id('users'),
+    plan: v.optional(v.union(v.literal('standard'), v.literal('enterprise'))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
