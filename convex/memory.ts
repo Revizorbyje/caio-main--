@@ -105,8 +105,11 @@ export const upsertFact = mutation({
   },
 })
 
+const normalizeFact = (text: string) =>
+  text.toLowerCase().replace(/\s+/g, ' ').replace(/[.!\s]+$/, '').trim()
+
 // Written by the advisor agent (saveMemoryFact tool) after the /api/chat
-// HTTP action has verified workspace membership.
+// HTTP action has verified workspace membership. Skips exact duplicates.
 export const internalRecordFact = internalMutation({
   args: {
     workspaceId: v.id('workspaces'),
@@ -117,13 +120,36 @@ export const internalRecordFact = internalMutation({
   },
   handler: async (ctx, args) => {
     const timestamp = now()
+    const fact = args.fact.trim().slice(0, 500)
+    const confidence = Math.max(0, Math.min(1, args.confidence))
+
+    const sameType = await ctx.db
+      .query('memoryFacts')
+      .withIndex('by_workspace_type', (q) =>
+        q.eq('workspaceId', args.workspaceId).eq('type', args.type),
+      )
+      .order('desc')
+      .take(200)
+
+    const key = normalizeFact(fact)
+    const existing = sameType.find(
+      (f) => f.active && normalizeFact(f.fact) === key,
+    )
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        confidence: Math.max(existing.confidence, confidence),
+        updatedAt: timestamp,
+      })
+      return existing._id
+    }
+
     return await ctx.db.insert('memoryFacts', {
       uuid: uuid(),
       workspaceId: args.workspaceId,
       type: args.type,
-      fact: args.fact,
+      fact,
       sourceConversationId: args.sourceConversationId,
-      confidence: Math.max(0, Math.min(1, args.confidence)),
+      confidence,
       active: true,
       createdAt: timestamp,
       updatedAt: timestamp,

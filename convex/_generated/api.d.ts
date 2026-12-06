@@ -21,6 +21,7 @@ import type * as ingest from "../ingest.js";
 import type * as lib_audits from "../lib/audits.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_chatHandler from "../lib/chatHandler.js";
+import type * as lib_chunking from "../lib/chunking.js";
 import type * as lib_cors from "../lib/cors.js";
 import type * as lib_credits from "../lib/credits.js";
 import type * as lib_extractors from "../lib/extractors.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   "lib/audits": typeof lib_audits;
   "lib/auth": typeof lib_auth;
   "lib/chatHandler": typeof lib_chatHandler;
+  "lib/chunking": typeof lib_chunking;
   "lib/cors": typeof lib_cors;
   "lib/credits": typeof lib_credits;
   "lib/extractors": typeof lib_extractors;

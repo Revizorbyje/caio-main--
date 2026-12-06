@@ -1,5 +1,4 @@
 import { v } from 'convex/values'
-import { defaultChunker } from '@convex-dev/rag'
 import type { EntryId } from '@convex-dev/rag'
 import {
   internalAction,
@@ -13,6 +12,7 @@ import { rag, workspaceNamespace } from './rag'
 import { now, uuid } from './lib/ids'
 import { invalidateCurrentAudits } from './lib/audits'
 import { requireWorkspaceRole } from './lib/rbac'
+import { chunkText } from './lib/chunking'
 
 // Documents written on the platform (markdown, with images stored in Convex
 // file storage). Saved notes are indexed into the workspace RAG namespace so
@@ -182,7 +182,7 @@ export const indexNote = internalAction({
       namespace: workspaceNamespace(note.workspaceId),
       key: note.uuid,
       title: note.title,
-      chunks: defaultChunker(text),
+      chunks: chunkText(text),
     })
 
     await ctx.runMutation(internal.notes.internalMarkIndexed, {
