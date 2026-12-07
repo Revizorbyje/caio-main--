@@ -1,6 +1,6 @@
 import { generateObject } from 'ai'
 import { z } from 'zod'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { action, internalAction } from './_generated/server'
 import type { ActionCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
@@ -72,29 +72,46 @@ export const runAudit = action({
     const tierId: AuditTierId = context.workspace.plan ?? 'standard'
     const credits = AUDIT_TIERS[tierId].creditCost
 
-    // Credits are consumed up-front so concurrent runs can't overdraw;
-    // refunded below if generation fails.
-    await ctx.runMutation(internal.billing.consumeReportCredit, {
+    // One audit at a time per workspace, so a double-click can't charge twice.
+    const lock = await ctx.runMutation(internal.auditLock.acquire, {
       workspaceId: args.workspaceId,
-      userId: access.userId,
-      credits,
     })
+    if (!lock.acquired) {
+      throw new ConvexError('AUDIT_IN_PROGRESS')
+    }
 
     try {
-      return await generateAuditReport(
-        ctx,
-        args,
-        context,
-        access.userId,
-        tierId,
-      )
-    } catch (error) {
-      await ctx.runMutation(internal.billing.refundReportCredit, {
+      // Credits are consumed up-front so concurrent runs can't overdraw;
+      // refunded below if generation fails.
+      await ctx.runMutation(internal.billing.consumeReportCredit, {
         workspaceId: args.workspaceId,
         userId: access.userId,
         credits,
       })
-      throw error
+
+      try {
+        return await generateAuditReport(
+          ctx,
+          args,
+          context,
+          access.userId,
+          tierId,
+        )
+      } catch (error) {
+        await ctx.runMutation(internal.billing.refundReportCredit, {
+          workspaceId: args.workspaceId,
+          userId: access.userId,
+          credits,
+        })
+        throw error
+      }
+    } finally {
+      // A failed release is harmless: the lock expires on its own.
+      await ctx
+        .runMutation(internal.auditLock.release, {
+          workspaceId: args.workspaceId,
+        })
+        .catch(() => {})
     }
   },
 })

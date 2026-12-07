@@ -1,9 +1,12 @@
 import { mutation, query } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { requireUser } from './lib/auth'
 import { now, uuid } from './lib/ids'
 import { requireRole } from './lib/rbac'
 import { ensureCreditAccount } from './lib/credits'
+
+const MAX_WORKSPACES_PER_USER = 3
+const MAX_WORKSPACE_NAME_CHARS = 100
 
 function slugify(value: string) {
   return value
@@ -37,11 +40,25 @@ export const create = mutation({
   args: { name: v.string() },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx)
+    const name = args.name.trim()
+    if (!name || name.length > MAX_WORKSPACE_NAME_CHARS) {
+      throw new Error(
+        `Workspace name must be 1-${MAX_WORKSPACE_NAME_CHARS} characters`,
+      )
+    }
+
+    const owned = await ctx.db
+      .query('workspaces')
+      .withIndex('by_owner', (q) => q.eq('ownerUserId', user._id))
+      .take(MAX_WORKSPACES_PER_USER)
+    if (owned.length >= MAX_WORKSPACES_PER_USER) {
+      throw new ConvexError('WORKSPACE_LIMIT')
+    }
     const timestamp = now()
     const workspaceId = await ctx.db.insert('workspaces', {
       uuid: uuid(),
-      name: args.name,
-      slug: `${slugify(args.name)}-${crypto.randomUUID().slice(0, 8)}`,
+      name: name,
+      slug: `${slugify(name)}-${crypto.randomUUID().slice(0, 8)}`,
       ownerUserId: user._id,
       createdAt: timestamp,
       updatedAt: timestamp,

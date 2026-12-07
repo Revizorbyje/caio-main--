@@ -61,6 +61,7 @@ export default defineSchema({
     slug: v.string(),
     ownerUserId: v.id('users'),
     plan: v.optional(v.union(v.literal('standard'), v.literal('enterprise'))),
+    auditLockUntil: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

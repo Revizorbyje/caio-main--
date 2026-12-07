@@ -10,6 +10,7 @@
 
 import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
+import type * as auditLock from "../auditLock.js";
 import type * as audits from "../audits.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
@@ -47,6 +48,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   ai: typeof ai;
+  auditLock: typeof auditLock;
   audits: typeof audits;
   auth: typeof auth;
   billing: typeof billing;

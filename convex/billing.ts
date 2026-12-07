@@ -1,5 +1,10 @@
 import { ConvexError, v } from 'convex/values'
-import { action, internalMutation, query } from './_generated/server'
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  query,
+} from './_generated/server'
 import { internal } from './_generated/api'
 import { requireUser } from './lib/auth'
 import { now, uuid } from './lib/ids'
@@ -37,6 +42,22 @@ export const status = query({
   },
 })
 
+const MAX_OPEN_ORDERS_PER_HOUR = 5
+
+export const recentOpenOrders = internalQuery({
+  args: { workspaceId: v.id('workspaces') },
+  handler: async (ctx, args) => {
+    const since = now() - 60 * 60 * 1000
+    const recent = await ctx.db
+      .query('payments')
+      .withIndex('by_workspace', (q) => q.eq('workspaceId', args.workspaceId))
+      .order('desc')
+      .take(50)
+    return recent.filter((p) => p.status === 'created' && p.createdAt > since)
+      .length
+  },
+})
+
 export const createOrder = action({
   args: { workspaceId: v.id('workspaces') },
   handler: async (
@@ -57,6 +78,13 @@ export const createOrder = action({
     }
     if (access.role !== 'owner' && access.role !== 'admin') {
       throw new Error('Insufficient workspace permissions')
+    }
+
+    const open: number = await ctx.runQuery(internal.billing.recentOpenOrders, {
+      workspaceId: args.workspaceId,
+    })
+    if (open >= MAX_OPEN_ORDERS_PER_HOUR) {
+      throw new ConvexError('TOO_MANY_OPEN_ORDERS')
     }
 
     const provider = getPaymentProvider('razorpay')

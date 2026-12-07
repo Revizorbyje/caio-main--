@@ -17,6 +17,7 @@ import { requireWorkspaceRole } from './lib/rbac'
 import { documentStatus } from './schema'
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+export const MAX_DOCUMENTS_PER_WORKSPACE = 200
 
 export const list = query({
   args: { workspaceId: v.id('workspaces') },
@@ -31,10 +32,26 @@ export const list = query({
   },
 })
 
+async function assertUnderDocumentLimit(
+  ctx: MutationCtx,
+  workspaceId: Id<'workspaces'>,
+) {
+  const existing = await ctx.db
+    .query('documents')
+    .withIndex('by_workspace', (q) => q.eq('workspaceId', workspaceId))
+    .take(MAX_DOCUMENTS_PER_WORKSPACE)
+  if (existing.length >= MAX_DOCUMENTS_PER_WORKSPACE) {
+    throw new Error(
+      `Limit of ${MAX_DOCUMENTS_PER_WORKSPACE} documents per workspace reached`,
+    )
+  }
+}
+
 export const generateUploadUrl = mutation({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
     await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
+    await assertUnderDocumentLimit(ctx, args.workspaceId)
 
     return await ctx.storage.generateUploadUrl()
   },
@@ -50,6 +67,7 @@ export const createUploadRecord = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
+    await assertUnderDocumentLimit(ctx, args.workspaceId)
 
     const trimmedName = args.filename.trim()
     if (!trimmedName || trimmedName.length > 255) {
