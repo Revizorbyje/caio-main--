@@ -13,6 +13,7 @@ import {
   SECTION_PROBES,
   auditInstructions,
   formatBusinessMemory,
+  untrusted,
 } from './prompts'
 import type { AuditTierId } from './prompts'
 
@@ -80,7 +81,13 @@ export const runAudit = action({
     })
 
     try {
-      return await generateAuditReport(ctx, args, context, access.userId, tierId)
+      return await generateAuditReport(
+        ctx,
+        args,
+        context,
+        access.userId,
+        tierId,
+      )
     } catch (error) {
       await ctx.runMutation(internal.billing.refundReportCredit, {
         workspaceId: args.workspaceId,
@@ -131,13 +138,18 @@ async function generateAuditReport(
       if (usedChunks.has(key)) continue // already shown under an earlier section
       const room = tier.charsPerSection - used
       if (room <= 0) break
-      const text = r.content.map((c) => c.text).join('\n').slice(0, room)
+      const text = r.content
+        .map((c) => c.text)
+        .join('\n')
+        .slice(0, room)
       usedChunks.add(key)
       used += text.length
       parts.push(`[${titles.get(r.entryId) ?? 'Untitled'}] ${text}`)
     }
     if (parts.length) {
-      evidence.push(`## Evidence: ${REQUIRED_AUDIT_SECTIONS[i]}\n${parts.join('\n\n')}`)
+      evidence.push(
+        `## Evidence: ${REQUIRED_AUDIT_SECTIONS[i]}\n${parts.join('\n\n')}`,
+      )
     }
   })
 
@@ -156,28 +168,31 @@ async function generateAuditReport(
       `Documents available: ${[...new Set(titles.values())].join(', ') || '(none)'}`,
       '',
       'Document corpus:',
-      corpus || '(no documents have been indexed yet)',
+      corpus ? untrusted(corpus) : '(no documents have been indexed yet)',
     ].join('\n'),
   })
 
   const clamp = (score: number) => Math.max(0, Math.min(100, score))
 
-  const versionId = await ctx.runMutation(internal.audits.internalCreateVersion, {
-    workspaceId: args.workspaceId,
-    auditId: args.auditId,
-    name: 'Business Audit',
-    overallScore: clamp(object.overallScore),
-    consultingNeed: object.consultingNeed,
-    sectionScores: normalizeSections(object.sectionScores).map((section) => ({
-      ...section,
-      score: clamp(section.score),
-    })),
-    strengths: object.strengths,
-    weaknesses: object.weaknesses,
-    recommendations: object.recommendations,
-    citations: object.citations,
-    createdByUserId: userId,
-  })
+  const versionId = await ctx.runMutation(
+    internal.audits.internalCreateVersion,
+    {
+      workspaceId: args.workspaceId,
+      auditId: args.auditId,
+      name: 'Business Audit',
+      overallScore: clamp(object.overallScore),
+      consultingNeed: object.consultingNeed,
+      sectionScores: normalizeSections(object.sectionScores).map((section) => ({
+        ...section,
+        score: clamp(section.score),
+      })),
+      strengths: object.strengths,
+      weaknesses: object.weaknesses,
+      recommendations: object.recommendations,
+      citations: object.citations,
+      createdByUserId: userId,
+    },
+  )
 
   return { versionId }
 }
