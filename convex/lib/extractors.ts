@@ -70,8 +70,14 @@ const htmlExtractor: DocumentExtractor = {
     return raw
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(
+        /<\/(p|div|li|tr|h[1-6]|section|article|table|ul|ol)>|<br\s*\/?>/gi,
+        '\n\n',
+      )
       .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
+      .replace(/[ \t\f\v]+/g, ' ')
+      .replace(/ ?\n ?/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim()
   },
 }

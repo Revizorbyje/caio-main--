@@ -34,7 +34,7 @@ describe('ExtractorRegistry', () => {
     )
 
     const text = await registry.extract(blob, 'text/html', 'page.html')
-    expect(text).toBe('Hello World')
+    expect(text).toBe('Hello\n\nWorld')
   })
 
   it('extracts plain text and throws on unsupported file types', async () => {

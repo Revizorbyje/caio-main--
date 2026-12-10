@@ -60,6 +60,7 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     ownerUserId: v.id('users'),
+    plan: v.optional(v.union(v.literal('standard'), v.literal('enterprise'))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -99,6 +100,7 @@ export default defineSchema({
     .index('by_workspace', ['workspaceId'])
     .index('by_workspace_status', ['workspaceId', 'status']),
 
+  // needed to be deleted later
   documentChunks: defineTable({
     uuid: v.string(),
     workspaceId: v.id('workspaces'),
@@ -280,4 +282,10 @@ export default defineSchema({
     .index('by_audit', ['auditId'])
     .index('by_audit_version', ['auditId', 'version'])
     .index('by_workspace_status', ['workspaceId', 'status']),
+
+  chatUsage: defineTable({
+    workspaceId: v.id('workspaces'),
+    period: v.string(), // e.g. "2026-12"
+    count: v.number(),
+  }).index('by_workspace_period', ['workspaceId', 'period']),
 })

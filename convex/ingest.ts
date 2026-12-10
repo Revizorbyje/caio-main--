@@ -1,11 +1,11 @@
 'use node'
 
 import { v } from 'convex/values'
-import { defaultChunker } from '@convex-dev/rag'
 import { internalAction } from './_generated/server'
 import { internal } from './_generated/api'
 import { rag, workspaceNamespace } from './rag'
 import { defaultExtractorRegistry } from './lib/extractors'
+import { chunkText } from './lib/chunking'
 
 export const processDocument = internalAction({
   args: { documentId: v.id('documents') },
@@ -37,12 +37,7 @@ export const processDocument = internalAction({
         throw new Error('No text could be extracted from this file')
       }
 
-      const chunks = defaultChunker(text)
-
-      await ctx.runMutation(internal.documents.internalReplaceChunks, {
-        documentId: args.documentId,
-        chunks,
-      })
+      const chunks = chunkText(text)
 
       // Index into the workspace RAG namespace. Reusing the document uuid as
       // the key means re-processing replaces the previous entry atomically.

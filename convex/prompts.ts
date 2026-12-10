@@ -67,7 +67,46 @@ export const REQUIRED_AUDIT_SECTIONS = [
   'Risk',
 ] as const
 
-export function auditInstructions(workspaceName: string) {
+export const SECTION_PROBES: Record<(typeof REQUIRED_AUDIT_SECTIONS)[number], string> = {
+  Revenue: 'revenue model current revenue growth pricing customers paying',
+  Strategy: 'business strategy market positioning competitors',
+  Finances: 'financials costs budget cash flow burn runway',
+  Operations: 'operations processes team hiring execution',
+  'Marketing & Sales': 'marketing sales customer acquisition channels pipeline',
+  Product: 'product roadmap features technology',
+  Risk: 'risks threats dependencies compliance legal customer concentration',
+}
+
+// Audit tiers: plain config, no branching in the audit code.
+// To add a tier, add one entry here.
+export const AUDIT_TIERS = {
+  standard: {
+    creditCost: 1, // credits charged per report
+    searchLimit: 8, // chunks fetched per section
+    charsPerSection: 6_000, // evidence budget per section
+    maxOutputTokens: 4_000, // cap on the AI's reply
+    style:
+      'Keep it concise: 3-5 strengths, 3-5 weaknesses, 3-5 recommendations, and a 1-2 sentence rationale per section.',
+  },
+  enterprise: {
+    creditCost: 3,
+    searchLimit: 16,
+    charsPerSection: 12_000,
+    maxOutputTokens: 8_000,
+    style:
+      'Be thorough: 5-8 strengths, 5-8 weaknesses, and 6-10 prioritized recommendations (each with the expected impact and the first concrete step). Write a detailed 3-5 sentence rationale per section that cites specific numbers and documents.',
+  },
+} as const
+
+// Chat messages allowed per workspace per calendar month (UTC), by plan.
+export const CHAT_LIMITS = {
+  standard: { messagesPerMonth: 20 },
+  enterprise: { messagesPerMonth: 150 },
+} as const
+
+export type AuditTierId = keyof typeof AUDIT_TIERS
+
+export function auditInstructions(workspaceName: string, tier: AuditTierId) {
   return [
     `Run a rigorous business audit for ${workspaceName}.`,
     `Score the company overall (0-100) and per section (0-100). sectionScores MUST contain exactly these sections, in this order: ${REQUIRED_AUDIT_SECTIONS.join(', ')}.`,
@@ -76,5 +115,6 @@ export function auditInstructions(workspaceName: string) {
     'If the corpus lacks evidence for a section, score it conservatively and say what documents are missing in the rationale.',
     'Be specific: name numbers, dates, and documents rather than generic observations.',
     'In consultingNeed, write 2-4 sentences on where hands-on expert consulting would most improve this business right now, grounded in the weakest findings. Address the reader directly.',
+    AUDIT_TIERS[tier].style,
   ].join('\n')
 }

@@ -52,12 +52,14 @@ export const messages = query({
     }
     await requireRole(ctx, conversation.workspaceId, user._id, 'member')
 
-    return await ctx.db
+    const latest = await ctx.db
       .query('messages')
       .withIndex('by_conversation_created', (q) =>
         q.eq('conversationId', args.conversationId),
       )
-      .collect()
+      .order('desc')
+      .take(200)
+    return latest.reverse()
   },
 })
 

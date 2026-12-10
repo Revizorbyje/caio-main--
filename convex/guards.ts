@@ -44,7 +44,8 @@ export const chatContext = internalQuery({
       .withIndex('by_workspace_active', (q) =>
         q.eq('workspaceId', args.workspaceId).eq('active', true),
       )
-      .take(200)
+      .order('desc')
+      .take(100)
 
     return { workspace, profile, facts }
   },

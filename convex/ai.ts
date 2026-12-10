@@ -8,10 +8,13 @@ import { internal } from './_generated/api'
 import { rag, workspaceNamespace } from './rag'
 import { chatModel } from './lib/llm'
 import {
+  AUDIT_TIERS,
   REQUIRED_AUDIT_SECTIONS,
+  SECTION_PROBES,
   auditInstructions,
   formatBusinessMemory,
 } from './prompts'
+import type { AuditTierId } from './prompts'
 
 // Note: no zod .min()/.max() here — some OpenRouter upstreams (e.g. Bedrock)
 // reject JSON Schema number bounds. Scores are clamped after generation.
@@ -63,19 +66,26 @@ export const runAudit = action({
       throw new Error('Workspace not found')
     }
 
-    // Each report consumes one credit. Consumed up-front so concurrent runs
-    // can't overdraw; refunded below if generation fails.
+    // The tier comes from the workspace record on the server, never from the
+    // client, so a standard user can't request an enterprise report.
+    const tierId: AuditTierId = context.workspace.plan ?? 'standard'
+    const credits = AUDIT_TIERS[tierId].creditCost
+
+    // Credits are consumed up-front so concurrent runs can't overdraw;
+    // refunded below if generation fails.
     await ctx.runMutation(internal.billing.consumeReportCredit, {
       workspaceId: args.workspaceId,
       userId: access.userId,
+      credits,
     })
 
     try {
-      return await generateAuditReport(ctx, args, context, access.userId)
+      return await generateAuditReport(ctx, args, context, access.userId, tierId)
     } catch (error) {
       await ctx.runMutation(internal.billing.refundReportCredit, {
         workspaceId: args.workspaceId,
         userId: access.userId,
+        credits,
       })
       throw error
     }
@@ -91,45 +101,59 @@ async function generateAuditReport(
     facts: Array<Doc<'memoryFacts'>>
   },
   userId: Id<'users'>,
+  tierId: AuditTierId,
 ): Promise<{ versionId: string }> {
-  // Pull a broad slice of the corpus for the audit. Multiple probe queries
-  // give better section coverage than a single embedding lookup.
-  const probes = [
-    'revenue model current revenue growth pricing customers paying',
-    'business strategy market positioning',
-    'financials costs budget cash flow',
-    'operations processes team hiring execution',
-    'marketing sales customers acquisition growth',
-    'product roadmap features technology risks',
-  ]
+  const tier = AUDIT_TIERS[tierId]
 
-  const seen = new Set<string>()
-  const corpusParts: Array<string> = []
-  for (const probe of probes) {
-    const { text, entries } = await rag.search(ctx, {
-      namespace: workspaceNamespace(args.workspaceId),
-      query: probe,
-      limit: 6,
-      vectorScoreThreshold: 0.2,
-    })
-    for (const entry of entries) {
-      if (entry.title) seen.add(entry.title)
+  // One search per section, so every section (including Risk) gets evidence.
+  const searches = await Promise.all(
+    REQUIRED_AUDIT_SECTIONS.map((section) =>
+      rag.search(ctx, {
+        namespace: workspaceNamespace(args.workspaceId),
+        query: SECTION_PROBES[section],
+        limit: tier.searchLimit,
+        vectorScoreThreshold: 0.2,
+      }),
+    ),
+  )
+
+  const titles = new Map<string, string>()
+  const usedChunks = new Set<string>()
+  const evidence: Array<string> = []
+
+  searches.forEach(({ results, entries }, i) => {
+    for (const e of entries) if (e.title) titles.set(e.entryId, e.title)
+
+    let used = 0
+    const parts: Array<string> = []
+    for (const r of results) {
+      const key = `${r.entryId}:${r.order}`
+      if (usedChunks.has(key)) continue // already shown under an earlier section
+      const room = tier.charsPerSection - used
+      if (room <= 0) break
+      const text = r.content.map((c) => c.text).join('\n').slice(0, room)
+      usedChunks.add(key)
+      used += text.length
+      parts.push(`[${titles.get(r.entryId) ?? 'Untitled'}] ${text}`)
     }
-    if (text) corpusParts.push(text)
-  }
+    if (parts.length) {
+      evidence.push(`## Evidence: ${REQUIRED_AUDIT_SECTIONS[i]}\n${parts.join('\n\n')}`)
+    }
+  })
 
-  const corpus = corpusParts.join('\n\n---\n\n').slice(0, 60_000)
+  const corpus = evidence.join('\n\n')
   const businessMemory = formatBusinessMemory(context.profile, context.facts)
 
   const { object } = await generateObject({
     model: chatModel(),
     schema: auditSchema,
-    system: auditInstructions(context.workspace.name),
+    system: auditInstructions(context.workspace.name, tierId),
+    maxOutputTokens: tier.maxOutputTokens,
     prompt: [
       'Business memory:',
       businessMemory || '(none recorded)',
       '',
-      `Documents available: ${[...seen].join(', ') || '(none)'}`,
+      `Documents available: ${[...new Set(titles.values())].join(', ') || '(none)'}`,
       '',
       'Document corpus:',
       corpus || '(no documents have been indexed yet)',
@@ -217,6 +241,7 @@ export const extractMemoryFromExchange = internalAction({
     const { object } = await generateObject({
       model: chatModel(),
       schema: memoryExtractionSchema,
+      maxOutputTokens: 800,
       system: [
         'You extract durable business memory from a conversation exchange.',
         'Only record clear, lasting facts, decisions, goals, assumptions, or preferences ABOUT THE BUSINESS that the user stated or confirmed.',
