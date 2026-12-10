@@ -14,6 +14,23 @@ import { invalidateCurrentAudits } from './lib/audits'
 import { requireWorkspaceRole } from './lib/rbac'
 import { chunkText } from './lib/chunking'
 
+const MAX_NOTE_CHARS = 100_000
+const MAX_NOTE_TITLE_CHARS = 200
+const MAX_NOTES_PER_WORKSPACE = 200
+// Wait this long after a save before embedding, so rapid saves collapse into one.
+const INDEX_DELAY_MS = 10_000
+
+function assertNoteSize(title: string, content: string) {
+  if (title.length > MAX_NOTE_TITLE_CHARS) {
+    throw new Error(
+      `Title is too long (max ${MAX_NOTE_TITLE_CHARS} characters)`,
+    )
+  }
+  if (content.length > MAX_NOTE_CHARS) {
+    throw new Error(`Document is too long (max ${MAX_NOTE_CHARS} characters)`)
+  }
+}
+
 // Documents written on the platform (markdown, with images stored in Convex
 // file storage). Saved notes are indexed into the workspace RAG namespace so
 // the advisor and audits can use them like uploaded documents.
@@ -61,6 +78,17 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const { user } = await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
 
+    assertNoteSize(args.title, args.content)
+    const existing = await ctx.db
+      .query('notes')
+      .withIndex('by_workspace', (q) => q.eq('workspaceId', args.workspaceId))
+      .take(MAX_NOTES_PER_WORKSPACE)
+    if (existing.length >= MAX_NOTES_PER_WORKSPACE) {
+      throw new Error(
+        `Limit of ${MAX_NOTES_PER_WORKSPACE} documents per workspace reached`,
+      )
+    }
+
     const timestamp = now()
     const noteId = await ctx.db.insert('notes', {
       uuid: uuid(),
@@ -72,7 +100,10 @@ export const create = mutation({
       updatedAt: timestamp,
     })
 
-    await ctx.scheduler.runAfter(0, internal.notes.indexNote, { noteId })
+    await ctx.scheduler.runAfter(INDEX_DELAY_MS, internal.notes.indexNote, {
+      noteId,
+      version: timestamp,
+    })
 
     return noteId
   },
@@ -89,14 +120,18 @@ export const update = mutation({
     if (!note) throw new Error('Document not found')
     await requireWorkspaceRole(ctx, note.workspaceId, 'admin')
 
+    assertNoteSize(args.title, args.content)
+
+    const timestamp = now()
     await ctx.db.patch(args.noteId, {
       title: args.title.trim() || 'Untitled document',
       content: args.content,
-      updatedAt: now(),
+      updatedAt: timestamp,
     })
 
-    await ctx.scheduler.runAfter(0, internal.notes.indexNote, {
+    await ctx.scheduler.runAfter(INDEX_DELAY_MS, internal.notes.indexNote, {
       noteId: args.noteId,
+      version: timestamp,
     })
   },
 })
@@ -167,12 +202,15 @@ export const internalMarkIndexed = internalMutation({
 })
 
 export const indexNote = internalAction({
-  args: { noteId: v.id('notes') },
+  args: { noteId: v.id('notes'), version: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const note = await ctx.runQuery(internal.notes.internalGet, {
       noteId: args.noteId,
     })
     if (!note) return null
+    // A newer save scheduled its own run; let that one do the embedding.
+    if (args.version !== undefined && note.updatedAt !== args.version)
+      return null
 
     const text = `${note.title}\n\n${note.content}`.trim()
     if (!text) return null

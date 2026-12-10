@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ThemeToggle } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { ConvexError } from 'convex/values'
 
 export const Route = createFileRoute('/onboarding')({
   component: OnboardingPage,
@@ -48,13 +49,17 @@ function OnboardingWizard() {
   const [workspaceId, setWorkspaceId] = useState<Id<'workspaces'> | null>(null)
   const [creating, setCreating] = useState(false)
   const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<string | null>(null)
 
   const documents = useQuery(
     api.documents.list,
     workspaceId ? { workspaceId } : 'skip',
   )
-  const { uploadFiles, uploading, error: uploadError } =
-    useDocumentUpload(workspaceId)
+  const {
+    uploadFiles,
+    uploading,
+    error: uploadError,
+  } = useDocumentUpload(workspaceId)
 
   const readyCount = documents?.filter((d) => d.status === 'ready').length ?? 0
   const processingCount =
@@ -65,10 +70,23 @@ function OnboardingWizard() {
   async function handleCreateCompany() {
     if (!companyName.trim()) return
     setCreating(true)
+    setCreateError(null)
     try {
       const id = await createWorkspace({ name: companyName.trim() })
       setWorkspaceId(id)
       setStep('documents')
+    } catch (caught) {
+      if (caught instanceof ConvexError && caught.data === 'WORKSPACE_LIMIT') {
+        setCreateError(
+          'You have reached the limit of 3 workspaces per account.',
+        )
+      } else {
+        setCreateError(
+          caught instanceof Error
+            ? caught.message
+            : 'Could not create workspace',
+        )
+      }
     } finally {
       setCreating(false)
     }
@@ -163,6 +181,9 @@ function OnboardingWizard() {
               </div>
             </div>
             <div className="space-y-2">
+              {createError ? (
+                <p className="mt-3 text-sm text-destructive">{createError}</p>
+              ) : null}
               <Label htmlFor="company-name">Company name</Label>
               <Input
                 autoFocus
@@ -199,7 +220,10 @@ function OnboardingWizard() {
                 Business plans, financial sheets, pitch decks, strategy docs —
                 the more context, the sharper the analysis.
               </p>
-              <UploadDropzone onFiles={(f) => void uploadFiles(f)} uploading={uploading} />
+              <UploadDropzone
+                onFiles={(f) => void uploadFiles(f)}
+                uploading={uploading}
+              />
               {uploadError ? (
                 <p className="mt-3 text-sm text-destructive">{uploadError}</p>
               ) : null}
@@ -273,7 +297,10 @@ function OnboardingWizard() {
                 operations, marketing, product, and risk, and writing up
                 findings with citations. This usually takes under a minute.
               </p>
-              <Loader2 className="mx-auto animate-spin text-primary" size={20} />
+              <Loader2
+                className="mx-auto animate-spin text-primary"
+                size={20}
+              />
             </div>
           </section>
         )}

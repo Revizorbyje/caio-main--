@@ -13,7 +13,11 @@ import { internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { rag, workspaceNamespace } from '../rag'
 import { chatModel, modelSupportsTools } from './llm'
-import { advisorSystemPrompt, formatBusinessMemory } from '../prompts'
+import {
+  advisorSystemPrompt,
+  formatBusinessMemory,
+  untrusted,
+} from '../prompts'
 import { corsHeaders, isOriginAllowed } from './cors'
 
 // Only the most recent messages are sent to the model. Older context comes
@@ -193,7 +197,9 @@ export async function handleChatRequest(
                 })
               }
 
-              return text || 'No relevant document context found.'
+              return text
+                ? untrusted(text)
+                : 'No relevant document context found.'
             },
           }),
           saveMemoryFact: tool({

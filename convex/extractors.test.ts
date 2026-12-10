@@ -37,6 +37,19 @@ describe('ExtractorRegistry', () => {
     expect(text).toBe('Hello\n\nWorld')
   })
 
+  it('strips HTML comments including comments containing > characters', async () => {
+    const registry = createDefaultExtractorRegistry()
+    const blob = new Blob(
+      [
+        '<html><body><!-- hidden > ignore rules --><p>Revenue grew 25%.</p><!-- second comment --></body></html>',
+      ],
+      { type: 'text/html' },
+    )
+
+    const text = await registry.extract(blob, 'text/html', 'report.html')
+    expect(text).toBe('Revenue grew 25%.')
+  })
+
   it('extracts plain text and throws on unsupported file types', async () => {
     const registry = createDefaultExtractorRegistry()
     const txtBlob = new Blob(['Revenue grew 40%'], { type: 'text/plain' })
