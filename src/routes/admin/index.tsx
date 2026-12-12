@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
-import { useConvexAuth } from '@convex-dev/auth/react'
 import { api } from '@/../../convex/_generated/api'
 import type { Id } from '@/../../convex/_generated/dataModel'
+import { AuthGate } from '@/components/app/auth-gate'
 
 export const Route = createFileRoute('/admin/')({
   component: AdminPage,
@@ -13,22 +13,61 @@ export const Route = createFileRoute('/admin/')({
 type Tab = 'users' | 'workspaces' | 'payments' | 'invites'
 
 function AdminPage() {
-  const { isAuthenticated, isLoading } = useConvexAuth()
+  return (
+    <AuthGate>
+      <AdminDashboard />
+    </AuthGate>
+  )
+}
+
+function AdminDashboard() {
+  const me = useQuery(api.users.me)
+  const isAdmin = me?.platformRole === 'admin'
   const [tab, setTab] = useState<Tab>('users')
   const [grantWsId, setGrantWsId] = useState('')
   const [grantAmt, setGrantAmt] = useState('10')
   const [topUpWsId, setTopUpWsId] = useState('')
   const [msg, setMsg] = useState('')
 
-  const users = useQuery(api.admin.listUsers, isAuthenticated ? {} : 'skip')
-  const workspaces = useQuery(api.admin.listWorkspaces, isAuthenticated ? {} : 'skip')
-  const payments = useQuery(api.admin.listPayments, isAuthenticated ? {} : 'skip')
-  const invites = useQuery(api.admin.listInvites, isAuthenticated ? {} : 'skip')
+  const users = useQuery(api.admin.listUsers, isAdmin ? {} : 'skip')
+  const workspaces = useQuery(api.admin.listWorkspaces, isAdmin ? {} : 'skip')
+  const payments = useQuery(api.admin.listPayments, isAdmin ? {} : 'skip')
+  const invites = useQuery(api.admin.listInvites, isAdmin ? {} : 'skip')
   const grantCredits = useMutation(api.admin.grantCredits)
   const topUp = useMutation(api.admin.topUpAdminWorkspace)
 
-  if (isLoading) return <div className="admin-center">Loading…</div>
-  if (!isAuthenticated) return <div className="admin-center">Sign in first at <a href="/onboarding">/onboarding</a></div>
+  if (me === undefined) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-[#0d1117] text-[#8b949e]">
+        Loading…
+      </div>
+    )
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-[#0d1117] px-4 text-[#e6edf3]">
+        <div className="max-w-md rounded-xl border border-[#30363d] bg-[#161b22] p-6 text-center">
+          <h2 className="mb-2 text-lg font-bold text-[#FFC400]">Platform admin access required</h2>
+          <p className="mb-2 text-sm text-[#c9d1d9]">
+            Signed in as <strong>{me?.email ?? 'unknown'}</strong>
+          </p>
+          <p className="mb-3 text-xs text-[#8b949e]">
+            User ID: <code className="rounded bg-[#21262d] px-1.5 py-0.5">{me?._id ?? 'none'}</code>
+            {' · '}
+            <code>platformRole</code>: <code className="rounded bg-[#21262d] px-1.5 py-0.5">{me?.platformRole ?? 'unset'}</code>
+          </p>
+          <p className="mb-4 text-xs text-[#8b949e]">
+            Set <code>platformRole: &quot;admin&quot;</code> on this <code>users</code> document in Convex (not{' '}
+            <code>memberships.role</code>) to access <code>/admin</code>.
+          </p>
+          <a href="/app" className="text-sm text-[#8b949e] underline hover:text-[#e6edf3]">
+            ← Back to app
+          </a>
+        </div>
+      </div>
+    )
+  }
 
   async function handleGrant() {
     try {
