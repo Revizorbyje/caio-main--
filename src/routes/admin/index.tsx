@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
+import { useAuthActions } from '@convex-dev/auth/react'
 import { api } from '@/../../convex/_generated/api'
 import type { Id } from '@/../../convex/_generated/dataModel'
 import { AuthGate } from '@/components/app/auth-gate'
@@ -21,6 +22,7 @@ function AdminPage() {
 }
 
 function AdminDashboard() {
+  const { signOut } = useAuthActions()
   const me = useQuery(api.users.me)
   const isAdmin = me?.platformRole === 'admin'
   const [tab, setTab] = useState<Tab>('users')
@@ -58,12 +60,27 @@ function AdminDashboard() {
             <code>platformRole</code>: <code className="rounded bg-[#21262d] px-1.5 py-0.5">{me?.platformRole ?? 'unset'}</code>
           </p>
           <p className="mb-4 text-xs text-[#8b949e]">
-            Set <code>platformRole: &quot;admin&quot;</code> on this <code>users</code> document in Convex (not{' '}
-            <code>memberships.role</code>) to access <code>/admin</code>.
+            {me === null
+              ? 'Your browser has a cached session for a user that no longer exists in Convex. Sign out to sign in with your admin account.'
+              : (
+                <>
+                  Set <code>platformRole: &quot;admin&quot;</code> on this <code>users</code> document in Convex (not{' '}
+                  <code>memberships.role</code>) to access <code>/admin</code>.
+                </>
+              )}
           </p>
-          <a href="/app" className="text-sm text-[#8b949e] underline hover:text-[#e6edf3]">
-            ← Back to app
-          </a>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded-md bg-[#FFC400] px-4 py-1.5 text-sm font-semibold text-[#1A2B5C] hover:bg-[#e6b000]"
+            >
+              Sign out &amp; switch account
+            </button>
+            <a href="/app" className="text-sm text-[#8b949e] underline hover:text-[#e6edf3]">
+              ← Back to app
+            </a>
+          </div>
         </div>
       </div>
     )
