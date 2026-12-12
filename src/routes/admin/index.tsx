@@ -20,10 +20,10 @@ function AdminPage() {
   const [topUpWsId, setTopUpWsId] = useState('')
   const [msg, setMsg] = useState('')
 
-  const users = useQuery(api.admin.listUsers)
-  const workspaces = useQuery(api.admin.listWorkspaces)
-  const payments = useQuery(api.admin.listPayments)
-  const invites = useQuery(api.admin.listInvites)
+  const users = useQuery(api.admin.listUsers, isAuthenticated ? {} : 'skip')
+  const workspaces = useQuery(api.admin.listWorkspaces, isAuthenticated ? {} : 'skip')
+  const payments = useQuery(api.admin.listPayments, isAuthenticated ? {} : 'skip')
+  const invites = useQuery(api.admin.listInvites, isAuthenticated ? {} : 'skip')
   const grantCredits = useMutation(api.admin.grantCredits)
   const topUp = useMutation(api.admin.topUpAdminWorkspace)
 
